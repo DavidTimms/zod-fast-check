@@ -37,6 +37,22 @@ test("User's full name always contains their first and last names", () =>
   ));
 ```
 
+## Zod Version Support
+
+This library supports both Zod 3 and Zod 4 via separate entry points:
+
+```ts
+// Zod 3 (default, backwards compatible)
+import { ZodFastCheck } from "zod-fast-check";
+
+// Zod 4
+import { ZodFastCheck } from "zod-fast-check/v4";
+```
+
+The API is identical between versions. Zod 4 includes additional schema types and string formats documented below.
+
+## API
+
 The main interface is the `ZodFastCheck` class, which has the following methods:
 
 ### inputOf
@@ -88,7 +104,7 @@ const arbitrary = zodFastCheck.inputOf(z.array(WithFoo));
 
 ### Data types
 
-✅ string (including email, datetime, UUID and URL)  
+✅ string (including email, datetime, UUID, URL, and regex patterns)  
 ✅ number  
 ✅ nan  
 ✅ bigint  
@@ -121,9 +137,72 @@ const arbitrary = zodFastCheck.inputOf(z.array(WithFoo));
 ✅ refinements (see below)  
 ✅ pipe  
 ✅ catch  
-❌ intersection  
-❌ lazy  
+❌ intersection
+❌ lazy
 ❌ never
+
+### Additional Zod 4 features
+
+The following are supported only when using `zod-fast-check/v4`:
+
+**Schema types:**
+✅ xor (exclusive or union)
+✅ prefault
+✅ nonoptional
+✅ readonly
+✅ success
+✅ codec
+✅ strictObject / looseObject
+✅ keyof
+
+**String formats:**
+✅ ulid, nanoid, guid, xid, ksuid
+✅ ipv4, ipv6, cidrv4, cidrv6
+✅ mac, e164
+✅ base64, base64url, jwt, hex
+✅ emoji, hostname
+
+**ISO namespace:**
+✅ z.iso.datetime()
+✅ z.iso.date()
+✅ z.iso.time()
+✅ z.iso.duration()
+
+**Additional constraints:**
+✅ bigint: min, max, positive, negative
+✅ date: min, max
+✅ array: length
+✅ tuple: rest
+
+**Unsupported in Zod 4:**
+❌ json (uses lazy internally)
+❌ file
+❌ templateLiteral
+❌ custom
+
+### Regex Patterns
+
+Regex patterns (`z.string().regex(...)`) are natively supported using `fc.stringMatching()`, which efficiently generates strings matching the pattern rather than filtering random strings.
+
+**Supported regex features:**
+- Character classes: `[a-z]`, `\d`, `\w`, `\s`, `.`
+- Quantifiers: `*`, `+`, `?`, `{n}`, `{n,m}`
+- Alternation: `(a|b)`
+- Anchors: `^`, `$`
+- Groups: `(...)`, `(?:...)`
+- Escapes: `\.`, `\-`, etc.
+
+**Unsupported regex features** (fall back to filtering):
+- Word boundaries: `\b`, `\B`
+- Lookahead: `(?=...)`, `(?!...)`
+- Lookbehind: `(?<=...)`, `(?<!...)`
+
+For unsupported features or highly restrictive patterns, use an override:
+
+```ts
+const WordPattern = z.string().regex(/\btest\b/);
+const zfc = ZodFastCheck().override(WordPattern, fc.constant("test"));
+```
 
 ### Refinements
 

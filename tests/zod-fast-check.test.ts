@@ -1,5 +1,5 @@
 import fc from "fast-check";
-import * as z from "zod";
+import * as z from "zod3";
 import {
   INVALID,
   OK,
@@ -8,7 +8,7 @@ import {
   ZodSchema,
   ZodTypeAny,
   ZodTypeDef,
-} from "zod";
+} from "zod3";
 import {
   ZodFastCheck,
   ZodFastCheckGenerationError,
