@@ -4,7 +4,12 @@ A small library to automatically derive [fast-check](https://github.com/dubzzz/f
 
 ## Compatibility
 
-zod-fast-check supports Zod 3 (from version 3.18) and fast-check 2 (from version 2.23.0), 3, 4 and 5.
+zod-fast-check supports:
+
+- Zod 4, including Zod Mini, and Zod 3 (from version 3.25.76)
+- fast-check 3 (from version 3.10), 4 and 5
+
+Schemas from Zod 3 and Zod 4 can be used with the same `ZodFastCheck` instance, which is useful if you are migrating between them.
 
 ## Usage
 
@@ -45,26 +50,26 @@ The main interface is the `ZodFastCheck` class, which has the following methods:
 
 ### inputOf
 
-`inputOf<Input>(zodSchema: ZodSchema<unknown, ZodTypeDef, Input>): Arbitrary<Input>`
+`inputOf<Schema>(zodSchema: Schema): Arbitrary<z.input<Schema>>`
 
 Creates an arbitrary which will generate values which are valid inputs to the schema. This should be used for testing functions which use the schema for validation.
 
 ### outputOf
 
-`outputOf<Output>(zodSchema: ZodSchema<Output, ZodTypeDef, unknown>): Arbitrary<Output>`
+`outputOf<Schema>(zodSchema: Schema): Arbitrary<z.output<Schema>>`
 
 Creates an arbitrary which will generate values which are valid outputs of parsing the schema. This means any transformations have already been applied to the values. This should be used for testing functions which do not use the schema directly, but use data parsed by the schema.
 
 ### override
 
-`override<Input>(schema: ZodSchema<unknown, ZodTypeDef, Input>, arbitrary: Arbitrary<Input>): ZodFastCheck`
+`override<Schema>(schema: Schema, arbitrary: Arbitrary<z.input<Schema>>): ZodFastCheck`
 
 Returns a new `ZodFastCheck` instance which will use the provided arbitrary when generating inputs for the given schema. This includes if the schema is used as a component of a larger schema.
 
 For example, if we have a schema which validates that a string has a prefix, we can define an override to produce valid values.
 
 ```ts
-const WithFoo = z.string().regex(/^foo/);
+const WithFoo = z.string().refine((s) => s.startsWith("foo"));
 
 const zodFastCheck = ZodFastCheck().override(
   WithFoo,
@@ -74,12 +79,12 @@ const zodFastCheck = ZodFastCheck().override(
 const arbitrary = zodFastCheck.inputOf(z.array(WithFoo));
 ```
 
-Schema overrides are matched based on object identity, so you need to define the override using the exact schema object, rather than an equivalent schema.
+Schema overrides are matched based on object identity, so you need to define the override using the exact schema object, rather than an equivalent schema. In Zod 4, this means that an override does not apply to schemas created from the original by calling methods like `refine`.
 
 If you need to use zod-fast-check to generate the override, it is easy to end up with a circular dependency. You can avoid this by defining the override lazily using a function. This function is called with the `ZodFastCheck` instance as an argument.
 
 ```ts
-const WithFoo = z.string().regex(/^foo/);
+const WithFoo = z.string().refine((s) => s.startsWith("foo"));
 
 const zodFastCheck = ZodFastCheck().override(WithFoo, (zfc) =>
   zfc.inputOf(z.string()).map((s) => "foo" + s)
@@ -92,7 +97,7 @@ const arbitrary = zodFastCheck.inputOf(z.array(WithFoo));
 
 ### Data types
 
-✅ string (including email, date, datetime, UUID and URL)  
+✅ string (including regexes and formats like email, datetime, UUID and URL)  
 ✅ number  
 ✅ nan  
 ✅ bigint (including minimum, maximum and multipleOf)  
@@ -126,8 +131,13 @@ const arbitrary = zodFastCheck.inputOf(z.array(WithFoo));
 ✅ pipe  
 ✅ catch  
 ✅ readonly  
+✅ lazy (Zod 4 only, if not recursive)  
+✅ template literal  
+✅ codec  
+✅ custom (by filtering, as with refinements)  
+❌ recursive schemas  
 ❌ intersection  
-❌ lazy  
+❌ file  
 ❌ never
 
 ### Refinements
@@ -135,3 +145,7 @@ const arbitrary = zodFastCheck.inputOf(z.array(WithFoo));
 Refinements are supported, but they are produced by filtering the original arbitrary by the refinement function. This means that for refinements which have a very low probability of matching a random input, it will not be able to generate valid values. This is most common when using refinements to check that a string matches a particular format, or when combining a format like `email` with other checks, such as a short maximum length. If this occurs, it will throw a `ZodFastCheckGenerationError`.
 
 In cases like this, it is recommended to define an override for the problematic subschema.
+
+### Regexes
+
+Strings which match a regex are generated directly, using fast-check's [`stringMatching`](https://fast-check.dev/docs/core-blocks/arbitraries/combiners/string/#stringmatching). It does not support some features, such as lookaheads, so an override is needed for regexes which use them. An override is also needed for `z.stringbool()` and `z.iban()`.

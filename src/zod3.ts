@@ -35,23 +35,37 @@ import type {
 } from "zod/v3";
 import { unsupported } from "./errors";
 import {
-  divideCeil,
+  createBigIntArb,
+  createDateArb,
+  createEmailArb,
+  createRegexArb,
   filterArbitrary,
-  leastCommonMultiple,
+  getValidEnumValues,
+  lengthConstraints,
   objectFromEntries,
 } from "./shared";
 
-const ZOD_EMAIL_REGEX =
-  /^(?!\.)(?!.*\.\.)([A-Z0-9_'+\-\.]*)[A-Z0-9_+-]@([A-Z0-9][A-Z0-9\-]*\.)+[A-Z]{2,}$/i;
+/**
+ * The parts of a Zod 3 schema which are needed by the public API. This is used
+ * instead of Zod's own type because, with some module resolution settings,
+ * "zod" and "zod/v3" resolve to separate copies of Zod's type declarations,
+ * which are too complex for TypeScript to compare.
+ */
+export interface Zod3Schema {
+  readonly _input: unknown;
+  readonly _output: unknown;
+  readonly _def: object;
+  safeParse(value: unknown): { success: boolean; data?: unknown };
+}
 
-export type Zod3Schema = ZodSchema<unknown, ZodTypeDef, unknown>;
+type UnknownZodSchema = ZodSchema<unknown, ZodTypeDef, unknown>;
 
-type SchemaToArbitrary = <Schema extends Zod3Schema>(
+type SchemaToArbitrary = <Schema extends UnknownZodSchema>(
   schema: Schema,
   path: string
 ) => Arbitrary<Schema["_input"]>;
 
-type ArbitraryBuilder<Schema extends Zod3Schema> = (
+type ArbitraryBuilder<Schema extends UnknownZodSchema> = (
   schema: Schema,
   path: string,
   recurse: SchemaToArbitrary
@@ -104,7 +118,7 @@ export function createZod3InputArbitrary(
     return builder(schema, path, recurse);
   }
 
-  unsupported(`'${(schema as Zod3Schema).constructor.name}'`, path);
+  unsupported(`'${(schema as UnknownZodSchema).constructor.name}'`, path);
 }
 
 /**
@@ -127,9 +141,10 @@ function isFirstPartyType(
 const arbitraryBuilders: ArbitraryBuilders = {
   ZodString(schema: ZodString, path: string) {
     let minLength = 0;
-    let maxLength: number | null = null;
+    let maxLength = Infinity;
     let mustFilterBySchema = false;
     let formatArbitrary: Arbitrary<string> | null = null;
+    let regex: RegExp | null = null;
     const mappings: Array<(s: string) => string> = [];
 
     for (const check of schema._def.checks) {
@@ -138,7 +153,7 @@ const arbitraryBuilders: ArbitraryBuilders = {
           minLength = Math.max(minLength, check.value);
           break;
         case "max":
-          maxLength = Math.min(maxLength ?? Infinity, check.value);
+          maxLength = Math.min(maxLength, check.value);
           break;
         case "length":
           minLength = check.value;
@@ -163,9 +178,7 @@ const arbitraryBuilders: ArbitraryBuilders = {
           formatArbitrary = fc.uuid();
           break;
         case "email":
-          formatArbitrary = fc
-            .emailAddress()
-            .filter((email) => ZOD_EMAIL_REGEX.test(email));
+          formatArbitrary = createEmailArb();
           break;
         case "url":
           formatArbitrary = fc.webUrl();
@@ -176,9 +189,17 @@ const arbitraryBuilders: ArbitraryBuilders = {
         case "date":
           formatArbitrary = createDateStringArb();
           break;
+        case "regex":
+          regex ??= check.regex;
+          mustFilterBySchema = true;
+          break;
         default:
           mustFilterBySchema = true;
       }
+    }
+
+    if (regex) {
+      formatArbitrary ??= createRegexArb(regex, minLength, maxLength);
     }
 
     let unfiltered: Arbitrary<string>;
@@ -190,12 +211,7 @@ const arbitraryBuilders: ArbitraryBuilders = {
       // as UUIDs with versions 6 to 8.
       mustFilterBySchema = true;
     } else {
-      if (maxLength === null) maxLength = 2 * minLength + 10;
-
-      unfiltered = fc.string({
-        minLength,
-        maxLength,
-      });
+      unfiltered = fc.string(lengthConstraints(minLength, maxLength));
 
       for (let mapping of mappings) {
         unfiltered = unfiltered.map(mapping);
@@ -269,10 +285,9 @@ const arbitraryBuilders: ArbitraryBuilders = {
   ZodBigInt(schema: ZodBigInt) {
     let min: bigint | undefined;
     let max: bigint | undefined;
-    let multipleOf = BigInt(1);
+    const factors: bigint[] = [];
 
-    // Versions of Zod before 3.21 do not have any checks for bigints.
-    for (const check of schema._def.checks ?? []) {
+    for (const check of schema._def.checks) {
       switch (check.kind) {
         case "min": {
           const value = check.inclusive ? check.value : check.value + BigInt(1);
@@ -285,45 +300,32 @@ const arbitraryBuilders: ArbitraryBuilders = {
           break;
         }
         case "multipleOf":
-          multipleOf = leastCommonMultiple(multipleOf, check.value);
+          factors.push(check.value);
           break;
       }
     }
 
-    // Generate a factor and scale it up, rather than filtering, because
-    // random bigints are very unlikely to be multiples of a large number.
-    const constraints: { min?: bigint; max?: bigint } = {};
-    if (min !== undefined) constraints.min = divideCeil(min, multipleOf);
-    if (max !== undefined) constraints.max = -divideCeil(-max, multipleOf);
-
-    return fc.bigInt(constraints).map((factor) => factor * multipleOf);
+    return createBigIntArb(min, max, factors);
   },
   ZodBoolean() {
     return fc.boolean();
   },
   ZodDate(schema: ZodDate) {
-    let min: number | undefined;
-    let max: number | undefined;
+    let min = -Infinity;
+    let max = Infinity;
 
     for (const check of schema._def.checks) {
       switch (check.kind) {
         case "min":
-          min = Math.max(min ?? -Infinity, check.value);
+          min = Math.max(min, check.value);
           break;
         case "max":
-          max = Math.min(max ?? Infinity, check.value);
+          max = Math.min(max, check.value);
           break;
       }
     }
 
-    // fast-check 4 generates invalid dates by default, but Zod rejects them.
-    const constraints: { min?: Date; max?: Date; noInvalidDate: boolean } = {
-      noInvalidDate: true,
-    };
-    if (min !== undefined) constraints.min = new Date(min);
-    if (max !== undefined) constraints.max = new Date(max);
-
-    return fc.date(constraints);
+    return createDateArb(min, max);
   },
   ZodUndefined() {
     return fc.constant(undefined);
@@ -332,16 +334,18 @@ const arbitraryBuilders: ArbitraryBuilders = {
     return fc.constant(null);
   },
   ZodArray(
-    schema: ZodArray<Zod3Schema>,
+    schema: ZodArray<UnknownZodSchema>,
     path: string,
     recurse: SchemaToArbitrary
   ) {
-    const minLength = schema._def.minLength?.value ?? 0;
-    const maxLength = Math.min(schema._def.maxLength?.value ?? 10, 10);
-    return fc.array(recurse(schema._def.type, path + "[*]"), {
-      minLength,
-      maxLength,
-    });
+    const { minLength, maxLength, exactLength } = schema._def;
+    return fc.array(
+      recurse(schema._def.type, path + "[*]"),
+      lengthConstraints(
+        exactLength?.value ?? minLength?.value ?? 0,
+        exactLength?.value ?? maxLength?.value
+      )
+    );
   },
   ZodObject(
     schema: ZodObject<ZodRawShape>,
@@ -357,7 +361,7 @@ const arbitraryBuilders: ArbitraryBuilders = {
     return fc.record(propertyArbitraries);
   },
   ZodUnion(
-    schema: ZodUnion<[Zod3Schema, ...Zod3Schema[]]>,
+    schema: ZodUnion<[UnknownZodSchema, ...UnknownZodSchema[]]>,
     path: string,
     recurse: SchemaToArbitrary
   ) {
@@ -387,18 +391,17 @@ const arbitraryBuilders: ArbitraryBuilders = {
     return fc.array(fc.tuple(key, value)).map((entries) => new Map(entries));
   },
   ZodSet(schema: ZodSet, path: string, recurse: SchemaToArbitrary) {
-    const minLength = schema._def.minSize?.value ?? 0;
-    const maxLength = Math.min(schema._def.maxSize?.value ?? 10, 10);
+    const { minSize, maxSize } = schema._def;
 
     return fc
-      .uniqueArray(recurse(schema._def.valueType, path + ".(value)"), {
-        minLength,
-        maxLength,
-      })
+      .uniqueArray(
+        recurse(schema._def.valueType, path + ".(value)"),
+        lengthConstraints(minSize?.value ?? 0, maxSize?.value)
+      )
       .map((members) => new Set(members));
   },
   ZodFunction(
-    schema: ZodFunction<ZodTuple, Zod3Schema>,
+    schema: ZodFunction<ZodTuple, UnknownZodSchema>,
     path: string,
     recurse: SchemaToArbitrary
   ) {
@@ -420,7 +423,7 @@ const arbitraryBuilders: ArbitraryBuilders = {
     return fc.oneof(...enumValues.map(fc.constant));
   },
   ZodPromise(
-    schema: ZodPromise<Zod3Schema>,
+    schema: ZodPromise<UnknownZodSchema>,
     path: string,
     recurse: SchemaToArbitrary
   ) {
@@ -441,7 +444,7 @@ const arbitraryBuilders: ArbitraryBuilders = {
     return fc.constant(undefined);
   },
   ZodOptional(
-    schema: ZodOptional<Zod3Schema>,
+    schema: ZodOptional<UnknownZodSchema>,
     path: string,
     recurse: SchemaToArbitrary
   ) {
@@ -452,7 +455,7 @@ const arbitraryBuilders: ArbitraryBuilders = {
     });
   },
   ZodNullable(
-    schema: ZodNullable<Zod3Schema>,
+    schema: ZodNullable<UnknownZodSchema>,
     path: string,
     recurse: SchemaToArbitrary
   ) {
@@ -463,7 +466,7 @@ const arbitraryBuilders: ArbitraryBuilders = {
     });
   },
   ZodDefault(
-    schema: ZodDefault<Zod3Schema>,
+    schema: ZodDefault<UnknownZodSchema>,
     path: string,
     recurse: SchemaToArbitrary
   ) {
@@ -473,7 +476,7 @@ const arbitraryBuilders: ArbitraryBuilders = {
     );
   },
   ZodEffects(
-    schema: ZodEffects<Zod3Schema>,
+    schema: ZodEffects<UnknownZodSchema>,
     path: string,
     recurse: SchemaToArbitrary
   ) {
@@ -516,21 +519,21 @@ const arbitraryBuilders: ArbitraryBuilders = {
     return fc.constant(Number.NaN);
   },
   ZodBranded(
-    schema: ZodBranded<Zod3Schema, string | number | symbol>,
+    schema: ZodBranded<UnknownZodSchema, string | number | symbol>,
     path: string,
     recurse: SchemaToArbitrary
   ) {
     return recurse(schema.unwrap(), path);
   },
   ZodCatch(
-    schema: ZodCatch<Zod3Schema>,
+    schema: ZodCatch<UnknownZodSchema>,
     path: string,
     recurse: SchemaToArbitrary
   ) {
     return fc.oneof(recurse(schema._def.innerType, path), fc.anything());
   },
   ZodPipeline(
-    schema: ZodPipeline<Zod3Schema, Zod3Schema>,
+    schema: ZodPipeline<UnknownZodSchema, UnknownZodSchema>,
     path: string,
     recurse: SchemaToArbitrary
   ) {
@@ -540,7 +543,7 @@ const arbitraryBuilders: ArbitraryBuilders = {
     return fc.string().map((s) => Symbol(s));
   },
   ZodReadonly(
-    schema: ZodReadonly<Zod3Schema>,
+    schema: ZodReadonly<UnknownZodSchema>,
     path: string,
     recurse: SchemaToArbitrary
   ) {
@@ -640,16 +643,3 @@ function filterArbitraryBySchema<T>(
     path
   );
 }
-
-const getValidEnumValues = (
-  obj: Record<string | number, string | number>
-): unknown[] => {
-  const validKeys = Object.keys(obj).filter(
-    (key) => typeof obj[obj[key]] !== "number"
-  );
-  const filtered: Record<string, string | number> = {};
-  for (const key of validKeys) {
-    filtered[key] = obj[key];
-  }
-  return Object.values(filtered);
-};
