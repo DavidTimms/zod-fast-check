@@ -4,7 +4,7 @@ A small library to automatically derive [fast-check](https://github.com/dubzzz/f
 
 ## Compatibility
 
-zod-fast-check supports Zod 3 (from version 3.18) and fast-check 2 (after version 2.23.0), 3, 4 and 5.
+zod-fast-check supports Zod 3 (from version 3.18) and fast-check 2 (from version 2.23.0), 3, 4 and 5.
 
 fast-check 5 is only published as an ES module, so using it requires Node.js 22.12 or later. If you use TypeScript, `moduleResolution` must be set to `nodenext` or `bundler`. Its `assert` function is also asynchronous, so make sure your tests return or await the result.
 
