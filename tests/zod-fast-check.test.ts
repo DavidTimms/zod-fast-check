@@ -165,9 +165,14 @@ describe("Generate arbitraries for Zod schema input types", () => {
     uuid: () => z.string().uuid(),
     url: () => z.string().url(),
     email: () => z.string().email(),
+    "email with maximum length": () => z.string().email().max(20),
+    "url with maximum length": () => z.string().url().max(30),
+    "url with prefix": () => z.string().url().startsWith("https://"),
+    "trimmed uuid": () => z.string().trim().uuid(),
     regex: () => z.string().regex(/\s/),
     "date string": () => z.string().date(),
     datetime: () => z.string().datetime(),
+    "datetime with suffix": () => z.string().datetime().endsWith("Z"),
     "datetime with offset": () => z.string().datetime({ offset: true }),
     "datetime with low precision": () => z.string().datetime({ precision: 0 }),
     "datetime with high precision": () => z.string().datetime({ precision: 6 }),
@@ -670,6 +675,12 @@ describe("Throwing an error if it is not able to generate a value", () => {
         withDefault: impossible.default(""),
       }),
       expectedErrorPath: ".withDefault",
+    },
+    {
+      description: "string formats with incompatible checks",
+      // CUIDs are always longer than this.
+      schema: z.object({ id: z.string().cuid().max(20) }),
+      expectedErrorPath: ".id",
     },
     {
       description: "types with transforms",

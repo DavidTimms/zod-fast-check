@@ -228,7 +228,8 @@ const arbitraryBuilders: ArbitraryBuilders = {
   ZodString(schema: ZodString, path: string) {
     let minLength = 0;
     let maxLength: number | null = null;
-    let hasUnsupportedCheck = false;
+    let mustFilterBySchema = false;
+    let formatArbitrary: Arbitrary<string> | null = null;
     const mappings: Array<(s: string) => string> = [];
 
     for (const check of schema._def.checks) {
@@ -253,41 +254,55 @@ const arbitraryBuilders: ArbitraryBuilders = {
           // The input does not need to be trimmed already, but checks after
           // this one apply to the trimmed string, so we need to filter out
           // inputs which are no longer valid once they have been trimmed.
-          hasUnsupportedCheck = true;
+          mustFilterBySchema = true;
           break;
         case "cuid":
-          return createCuidArb();
+          formatArbitrary = createCuidArb();
+          break;
         case "uuid":
-          // fast-check 4 generates UUIDs with versions 6 to 8, which older
-          // versions of Zod reject.
-          return filterArbitraryBySchema(fc.uuid(), schema, path);
+          formatArbitrary = fc.uuid();
+          break;
         case "email":
-          return fc
+          formatArbitrary = fc
             .emailAddress()
             .filter((email) => ZOD_EMAIL_REGEX.test(email));
+          break;
         case "url":
-          return fc.webUrl();
+          formatArbitrary = fc.webUrl();
+          break;
         case "datetime":
-          return createDatetimeStringArb(schema, check);
+          formatArbitrary = createDatetimeStringArb(schema, check);
+          break;
         case "date":
-          return createDateStringArb();
+          formatArbitrary = createDateStringArb();
+          break;
         default:
-          hasUnsupportedCheck = true;
+          mustFilterBySchema = true;
       }
     }
 
-    if (maxLength === null) maxLength = 2 * minLength + 10;
+    let unfiltered: Arbitrary<string>;
 
-    let unfiltered = fc.string({
-      minLength,
-      maxLength,
-    });
+    if (formatArbitrary) {
+      unfiltered = formatArbitrary;
+      // The format may be combined with other checks, such as a maximum length,
+      // and some versions of Zod reject values which fast-check generates, such
+      // as UUIDs with versions 6 to 8.
+      mustFilterBySchema = true;
+    } else {
+      if (maxLength === null) maxLength = 2 * minLength + 10;
 
-    for (let mapping of mappings) {
-      unfiltered = unfiltered.map(mapping);
+      unfiltered = fc.string({
+        minLength,
+        maxLength,
+      });
+
+      for (let mapping of mappings) {
+        unfiltered = unfiltered.map(mapping);
+      }
     }
 
-    if (hasUnsupportedCheck) {
+    if (mustFilterBySchema) {
       return filterArbitraryBySchema(unfiltered, schema, path);
     } else {
       return unfiltered;
