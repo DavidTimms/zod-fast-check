@@ -6,6 +6,7 @@ import {
   ZodArrayDef,
   ZodBranded,
   ZodCatch,
+  ZodDate,
   ZodDefault,
   ZodDiscriminatedUnion,
   ZodDiscriminatedUnionOption,
@@ -39,6 +40,11 @@ import {
 const MIN_SUCCESS_RATE = 0.01;
 const ZOD_EMAIL_REGEX =
   /^(?!\.)(?!.*\.\.)([A-Z0-9_'+\-\.]*)[A-Z0-9_+-]@([A-Z0-9][A-Z0-9\-]*\.)+[A-Z]{2,}$/i;
+
+// fast-check 4 generates objects with null prototypes by default. These have
+// no methods like "toString", which is surprising for the inputs to a schema.
+// Earlier versions either ignore this option or have it enabled by default.
+const NO_NULL_PROTOTYPE = { noNullPrototype: true };
 
 type UnknownZodSchema = ZodSchema<unknown, ZodTypeDef, unknown>;
 
@@ -257,7 +263,9 @@ const arbitraryBuilders: ArbitraryBuilders = {
         case "cuid":
           return createCuidArb();
         case "uuid":
-          return fc.uuid();
+          // fast-check 4 generates UUIDs with versions 6 to 8, which older
+          // versions of Zod reject.
+          return filterArbitraryBySchema(fc.uuid(), schema, path);
         case "email":
           return fc
             .emailAddress()
@@ -266,6 +274,8 @@ const arbitraryBuilders: ArbitraryBuilders = {
           return fc.webUrl();
         case "datetime":
           return createDatetimeStringArb(schema, check);
+        case "date":
+          return createDateStringArb();
         default:
           hasUnsupportedCheck = true;
       }
@@ -381,8 +391,29 @@ const arbitraryBuilders: ArbitraryBuilders = {
   ZodBoolean() {
     return fc.boolean();
   },
-  ZodDate() {
-    return fc.date();
+  ZodDate(schema: ZodDate) {
+    let min: number | undefined;
+    let max: number | undefined;
+
+    for (const check of schema._def.checks) {
+      switch (check.kind) {
+        case "min":
+          min = Math.max(min ?? -Infinity, check.value);
+          break;
+        case "max":
+          max = Math.min(max ?? Infinity, check.value);
+          break;
+      }
+    }
+
+    // fast-check 4 generates invalid dates by default, but Zod rejects them.
+    const constraints: { min?: Date; max?: Date; noInvalidDate: boolean } = {
+      noInvalidDate: true,
+    };
+    if (min !== undefined) constraints.min = new Date(min);
+    if (max !== undefined) constraints.max = new Date(max);
+
+    return fc.date(constraints);
   },
   ZodUndefined() {
     return fc.constant(undefined);
@@ -413,7 +444,7 @@ const arbitraryBuilders: ArbitraryBuilders = {
         recurse(propSchema, path + "." + property),
       ])
     );
-    return fc.record(propertyArbitraries);
+    return fc.record(propertyArbitraries, NO_NULL_PROTOTYPE);
   },
   ZodUnion(
     schema: ZodUnion<[UnknownZodSchema, ...UnknownZodSchema[]]>,
@@ -437,7 +468,8 @@ const arbitraryBuilders: ArbitraryBuilders = {
   ZodRecord(schema: ZodRecord, path: string, recurse: SchemaToArbitrary) {
     return fc.dictionary(
       recurse(schema._def.keyType, path),
-      recurse(schema._def.valueType, path + "[*]")
+      recurse(schema._def.valueType, path + "[*]"),
+      NO_NULL_PROTOTYPE
     );
   },
   ZodMap(schema: ZodMap, path: string, recurse: SchemaToArbitrary) {
@@ -631,12 +663,12 @@ function unsupported(schemaTypeName: string, path: string): never {
 function createCuidArb(): Arbitrary<string> {
   return fc
     .tuple(
-      fc.hexaString({ minLength: 8, maxLength: 8 }),
+      createHexStringArb(8),
       fc
         .integer({ min: 0, max: 9999 })
         .map((n) => n.toString().padStart(4, "0")),
-      fc.hexaString({ minLength: 4, maxLength: 4 }),
-      fc.hexaString({ minLength: 8, maxLength: 8 })
+      createHexStringArb(4),
+      createHexStringArb(8)
     )
     .map(
       ([timestamp, counter, fingerprint, random]) =>
@@ -644,16 +676,34 @@ function createCuidArb(): Arbitrary<string> {
     );
 }
 
+// fc.hexaString was removed in fast-check 4.
+function createHexStringArb(length: number): Arbitrary<string> {
+  return fc
+    .array(fc.integer({ min: 0, max: 15 }), {
+      minLength: length,
+      maxLength: length,
+    })
+    .map((digits) => digits.map((digit) => digit.toString(16)).join(""));
+}
+
+// Dates which can be represented by an ISO 8601 string with a 4 digit year.
+function createIsoDateArb(): Arbitrary<Date> {
+  return fc.date({
+    min: new Date("0000-01-01T00:00:00Z"),
+    max: new Date("9999-12-31T23:59:59Z"),
+    noInvalidDate: true,
+  });
+}
+
+function createDateStringArb(): Arbitrary<string> {
+  return createIsoDateArb().map((date) => date.toISOString().slice(0, 10));
+}
+
 function createDatetimeStringArb(
   schema: ZodString,
   check: { precision: number | null; offset: boolean }
 ): Arbitrary<string> {
-  let arb = fc
-    .date({
-      min: new Date("0000-01-01T00:00:00Z"),
-      max: new Date("9999-12-31T23:59:59Z"),
-    })
-    .map((date) => date.toISOString());
+  let arb = createIsoDateArb().map((date) => date.toISOString());
 
   if (check.precision === 0) {
     arb = arb.map((utcIsoDatetime) => utcIsoDatetime.replace(/\.\d+Z$/, `Z`));
