@@ -6,8 +6,10 @@
   "types": "dist/zod-fast-check.d.ts",
   "scripts": {
     "build": "tsc",
+    "build:tests": "tsc --project tests",
     "lint": "prettier --check src tests",
-    "test": "jest",
+    "test": "npm run build:tests && npm run test:compiled",
+    "test:compiled": "node --test \"test-dist/tests/*.test.js\"",
     "prepare": "npm run build",
     "prepublishOnly": "npm test",
     "postversion": "git push && git push --tags"
@@ -37,11 +39,9 @@
   },
   "homepage": "https://github.com/DavidTimms/zod-fast-check",
   "devDependencies": {
-    "@types/jest": "^30.0.0",
+    "@types/node": "^22.20.8",
     "fast-check": "^3.23.2",
-    "jest": "^30.0.4",
     "prettier": "^2.2.1",
-    "ts-jest": "^29.4.0",
     "typescript": "^5.8.3",
     "zod": "^3.23.8"
   },
