@@ -32,6 +32,8 @@ import {
   ZodTuple,
   ZodTypeDef,
   ZodUnion,
+  type ZodReadonly,
+  type ZodBigInt,
 } from "zod";
 
 const MIN_SUCCESS_RATE = 0.01;
@@ -344,8 +346,37 @@ const arbitraryBuilders: ArbitraryBuilders = {
       }
     }
   },
-  ZodBigInt() {
-    return fc.bigInt();
+  ZodBigInt(schema: ZodBigInt) {
+    let min: bigint | undefined;
+    let max: bigint | undefined;
+    let multipleOf = BigInt(1);
+
+    // Versions of Zod before 3.21 do not have any checks for bigints.
+    for (const check of schema._def.checks ?? []) {
+      switch (check.kind) {
+        case "min": {
+          const value = check.inclusive ? check.value : check.value + BigInt(1);
+          if (min === undefined || value > min) min = value;
+          break;
+        }
+        case "max": {
+          const value = check.inclusive ? check.value : check.value - BigInt(1);
+          if (max === undefined || value < max) max = value;
+          break;
+        }
+        case "multipleOf":
+          multipleOf = leastCommonMultiple(multipleOf, check.value);
+          break;
+      }
+    }
+
+    // Generate a factor and scale it up, rather than filtering, because
+    // random bigints are very unlikely to be multiples of a large number.
+    const constraints: { min?: bigint; max?: bigint } = {};
+    if (min !== undefined) constraints.min = divideCeil(min, multipleOf);
+    if (max !== undefined) constraints.max = -divideCeil(-max, multipleOf);
+
+    return fc.bigInt(constraints).map((factor) => factor * multipleOf);
   },
   ZodBoolean() {
     return fc.boolean();
@@ -573,8 +604,13 @@ const arbitraryBuilders: ArbitraryBuilders = {
   ZodSymbol() {
     return fc.string().map((s) => Symbol(s));
   },
-  ZodReadonly(_, path) {
-    unsupported("Readonly", path);
+  ZodReadonly(
+    schema: ZodReadonly<UnknownZodSchema>,
+    path: string,
+    recurse: SchemaToArbitrary
+  ) {
+    // Inputs do not need to be frozen. Zod freezes the output when parsing.
+    return recurse(schema._def.innerType, path);
   },
 };
 
@@ -705,6 +741,23 @@ function throwIfSuccessRateBelow<Value, Refined extends Value>(
 
     return isSuccess;
   };
+}
+
+function leastCommonMultiple(a: bigint, b: bigint): bigint {
+  let [x, y] = [a, b];
+  while (y !== BigInt(0)) [x, y] = [y, x % y];
+  const product = (a / x) * b;
+  return product < BigInt(0) ? -product : product;
+}
+
+/**
+ * Divides two bigints, rounding towards positive infinity.
+ * The divisor must be positive.
+ */
+function divideCeil(dividend: bigint, divisor: bigint): bigint {
+  // Bigint division truncates towards zero.
+  const quotient = dividend / divisor;
+  return dividend % divisor > BigInt(0) ? quotient + BigInt(1) : quotient;
 }
 
 function objectFromEntries<Value>(

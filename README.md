@@ -91,7 +91,7 @@ const arbitrary = zodFastCheck.inputOf(z.array(WithFoo));
 ✅ string (including email, datetime, UUID and URL)  
 ✅ number  
 ✅ nan  
-✅ bigint  
+✅ bigint (including minimum, maximum and multipleOf)  
 ✅ boolean  
 ✅ date  
 ✅ undefined  
@@ -121,6 +121,7 @@ const arbitrary = zodFastCheck.inputOf(z.array(WithFoo));
 ✅ refinements (see below)  
 ✅ pipe  
 ✅ catch  
+✅ readonly  
 ❌ intersection  
 ❌ lazy  
 ❌ never

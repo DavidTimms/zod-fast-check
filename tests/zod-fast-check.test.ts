@@ -170,6 +170,31 @@ describe("Generate arbitraries for Zod schema input types", () => {
     "Coerced date": () => z.coerce.date(),
     "string with catch": () => z.string().catch("fallback"),
     symbol: () => z.symbol(),
+    readonly: () => z.number().readonly(),
+    "readonly object": () => z.object({ a: z.number() }).readonly(),
+    "readonly array": () => z.array(z.string()).readonly(),
+
+    // bigint tests
+    "bigint gt": () => z.bigint().gt(BigInt(5)),
+    "bigint gte": () => z.bigint().gte(BigInt(5)),
+    "bigint lt": () => z.bigint().lt(BigInt(5)),
+    "bigint lte": () => z.bigint().lte(BigInt(5)),
+    "bigint positive": () => z.bigint().positive(),
+    "bigint nonnegative": () => z.bigint().nonnegative(),
+    "bigint negative": () => z.bigint().negative(),
+    "bigint nonpositive": () => z.bigint().nonpositive(),
+    "bigint multipleof": () => z.bigint().multipleOf(BigInt(5)),
+    "bigint multiple multipleof": () =>
+      z.bigint().multipleOf(BigInt(4)).multipleOf(BigInt(6)),
+    "bigint with multiple minimums": () =>
+      z.bigint().positive().min(BigInt(1000)),
+    "bigint with multiple maximums": () =>
+      z.bigint().negative().max(BigInt(-1000)),
+    "bigint multipleof with min and max": () =>
+      z.bigint().multipleOf(BigInt(10)).min(BigInt(-67)).max(BigInt(-15)),
+    "bigint negative multipleof": () => z.bigint().multipleOf(BigInt(-7)),
+    "bigint large multipleof with min": () =>
+      z.bigint().multipleOf(BigInt("1000000000000")).min(BigInt(1)),
   };
 
   for (const [name, buildSchema] of Object.entries(schemas)) {
@@ -361,6 +386,37 @@ describe("Generate arbitraries for Zod schema output types", () => {
           targetSchema.parse(value);
         })
       );
+    }
+  );
+});
+
+describe("Readonly schemas", () => {
+  testIfSchemaSupported(
+    "outputs are frozen",
+    () => z.object({ a: z.number() }).readonly(),
+    (schema) => {
+      const arbitrary = ZodFastCheck().outputOf(schema);
+
+      return fc.assert(
+        fc.property(arbitrary, (value) => {
+          expect(Object.isFrozen(value)).toBe(true);
+        })
+      );
+    }
+  );
+
+  testIfSchemaSupported(
+    "inputs from an override are not frozen",
+    () => z.object({ a: z.number() }).readonly(),
+    (schema) => {
+      const input = { a: 1 };
+      const inner = (schema as z.ZodReadonly<z.ZodTypeAny>)._def.innerType;
+      const arbitrary = ZodFastCheck()
+        .override(inner, fc.constant(input))
+        .inputOf(schema);
+
+      fc.assert(fc.property(arbitrary, (value) => value === input));
+      expect(Object.isFrozen(input)).toBe(false);
     }
   );
 });
