@@ -9,7 +9,7 @@
     "build:tests": "tsc --project tests",
     "lint": "prettier --check src tests",
     "test": "npm run build:tests && npm run test:compiled",
-    "test:compiled": "node --test \"test-dist/tests/*.test.js\"",
+    "test:compiled": "node test-dist/tests/zod-fast-check.test.js",
     "prepare": "npm run build",
     "prepublishOnly": "npm test",
     "postversion": "git push && git push --tags"
