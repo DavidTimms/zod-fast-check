@@ -10,14 +10,8 @@
 
 set -e
 
-PROXY=./tests/zod-fast-check-module-proxy.ts
-ORIGINAL_PROXY=$(cat "$PROXY")
-trap 'echo "$ORIGINAL_PROXY" > "$PROXY"' EXIT
-
 npm ci
-npm run build
-echo 'export * from "../dist/zod-fast-check";' > "$PROXY"
-npx tsc --project tests
+npm run build:tests
 npm install --no-save "$@"
 echo "Running tests against versions $*"
-npm run test dist/
+npm run test:compiled
