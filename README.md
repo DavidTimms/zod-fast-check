@@ -132,6 +132,6 @@ const arbitrary = zodFastCheck.inputOf(z.array(WithFoo));
 
 ### Refinements
 
-Refinements are supported, but they are produced by filtering the original arbitrary by the refinement function. This means that for refinements which have a very low probability of matching a random input, it will not be able to generate valid values. This is most common when using refinements to check that a string matches a particular format. If this occurs, it will throw a `ZodFastCheckGenerationError`.
+Refinements are supported, but they are produced by filtering the original arbitrary by the refinement function. This means that for refinements which have a very low probability of matching a random input, it will not be able to generate valid values. This is most common when using refinements to check that a string matches a particular format, or when combining a format like `email` with other checks, such as a short maximum length. If this occurs, it will throw a `ZodFastCheckGenerationError`.
 
 In cases like this, it is recommended to define an override for the problematic subschema.
