@@ -6,6 +6,7 @@ import {
   ZodArrayDef,
   ZodBranded,
   ZodCatch,
+  ZodDate,
   ZodDefault,
   ZodDiscriminatedUnion,
   ZodDiscriminatedUnionOption,
@@ -227,7 +228,8 @@ const arbitraryBuilders: ArbitraryBuilders = {
   ZodString(schema: ZodString, path: string) {
     let minLength = 0;
     let maxLength: number | null = null;
-    let hasUnsupportedCheck = false;
+    let mustFilterBySchema = false;
+    let formatArbitrary: Arbitrary<string> | null = null;
     const mappings: Array<(s: string) => string> = [];
 
     for (const check of schema._def.checks) {
@@ -252,37 +254,55 @@ const arbitraryBuilders: ArbitraryBuilders = {
           // The input does not need to be trimmed already, but checks after
           // this one apply to the trimmed string, so we need to filter out
           // inputs which are no longer valid once they have been trimmed.
-          hasUnsupportedCheck = true;
+          mustFilterBySchema = true;
           break;
         case "cuid":
-          return createCuidArb();
+          formatArbitrary = createCuidArb();
+          break;
         case "uuid":
-          return fc.uuid();
+          formatArbitrary = fc.uuid();
+          break;
         case "email":
-          return fc
+          formatArbitrary = fc
             .emailAddress()
             .filter((email) => ZOD_EMAIL_REGEX.test(email));
+          break;
         case "url":
-          return fc.webUrl();
+          formatArbitrary = fc.webUrl();
+          break;
         case "datetime":
-          return createDatetimeStringArb(schema, check);
+          formatArbitrary = createDatetimeStringArb(schema, check);
+          break;
+        case "date":
+          formatArbitrary = createDateStringArb();
+          break;
         default:
-          hasUnsupportedCheck = true;
+          mustFilterBySchema = true;
       }
     }
 
-    if (maxLength === null) maxLength = 2 * minLength + 10;
+    let unfiltered: Arbitrary<string>;
 
-    let unfiltered = fc.string({
-      minLength,
-      maxLength,
-    });
+    if (formatArbitrary) {
+      unfiltered = formatArbitrary;
+      // The format may be combined with other checks, such as a maximum length,
+      // and some versions of Zod reject values which fast-check generates, such
+      // as UUIDs with versions 6 to 8.
+      mustFilterBySchema = true;
+    } else {
+      if (maxLength === null) maxLength = 2 * minLength + 10;
 
-    for (let mapping of mappings) {
-      unfiltered = unfiltered.map(mapping);
+      unfiltered = fc.string({
+        minLength,
+        maxLength,
+      });
+
+      for (let mapping of mappings) {
+        unfiltered = unfiltered.map(mapping);
+      }
     }
 
-    if (hasUnsupportedCheck) {
+    if (mustFilterBySchema) {
       return filterArbitraryBySchema(unfiltered, schema, path);
     } else {
       return unfiltered;
@@ -381,8 +401,29 @@ const arbitraryBuilders: ArbitraryBuilders = {
   ZodBoolean() {
     return fc.boolean();
   },
-  ZodDate() {
-    return fc.date();
+  ZodDate(schema: ZodDate) {
+    let min: number | undefined;
+    let max: number | undefined;
+
+    for (const check of schema._def.checks) {
+      switch (check.kind) {
+        case "min":
+          min = Math.max(min ?? -Infinity, check.value);
+          break;
+        case "max":
+          max = Math.min(max ?? Infinity, check.value);
+          break;
+      }
+    }
+
+    // fast-check 4 generates invalid dates by default, but Zod rejects them.
+    const constraints: { min?: Date; max?: Date; noInvalidDate: boolean } = {
+      noInvalidDate: true,
+    };
+    if (min !== undefined) constraints.min = new Date(min);
+    if (max !== undefined) constraints.max = new Date(max);
+
+    return fc.date(constraints);
   },
   ZodUndefined() {
     return fc.constant(undefined);
@@ -631,12 +672,12 @@ function unsupported(schemaTypeName: string, path: string): never {
 function createCuidArb(): Arbitrary<string> {
   return fc
     .tuple(
-      fc.hexaString({ minLength: 8, maxLength: 8 }),
+      createHexStringArb(8),
       fc
         .integer({ min: 0, max: 9999 })
         .map((n) => n.toString().padStart(4, "0")),
-      fc.hexaString({ minLength: 4, maxLength: 4 }),
-      fc.hexaString({ minLength: 8, maxLength: 8 })
+      createHexStringArb(4),
+      createHexStringArb(8)
     )
     .map(
       ([timestamp, counter, fingerprint, random]) =>
@@ -644,16 +685,34 @@ function createCuidArb(): Arbitrary<string> {
     );
 }
 
+// fc.hexaString was removed in fast-check 4.
+function createHexStringArb(length: number): Arbitrary<string> {
+  return fc
+    .array(fc.integer({ min: 0, max: 15 }), {
+      minLength: length,
+      maxLength: length,
+    })
+    .map((digits) => digits.map((digit) => digit.toString(16)).join(""));
+}
+
+// Dates which can be represented by an ISO 8601 string with a 4 digit year.
+function createIsoDateArb(): Arbitrary<Date> {
+  return fc.date({
+    min: new Date("0000-01-01T00:00:00Z"),
+    max: new Date("9999-12-31T23:59:59Z"),
+    noInvalidDate: true,
+  });
+}
+
+function createDateStringArb(): Arbitrary<string> {
+  return createIsoDateArb().map((date) => date.toISOString().slice(0, 10));
+}
+
 function createDatetimeStringArb(
   schema: ZodString,
   check: { precision: number | null; offset: boolean }
 ): Arbitrary<string> {
-  let arb = fc
-    .date({
-      min: new Date("0000-01-01T00:00:00Z"),
-      max: new Date("9999-12-31T23:59:59Z"),
-    })
-    .map((date) => date.toISOString());
+  let arb = createIsoDateArb().map((date) => date.toISOString());
 
   if (check.precision === 0) {
     arb = arb.map((utcIsoDatetime) => utcIsoDatetime.replace(/\.\d+Z$/, `Z`));

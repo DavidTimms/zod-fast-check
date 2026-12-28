@@ -2,6 +2,10 @@
 
 A small library to automatically derive [fast-check](https://github.com/dubzzz/fast-check) [arbitraries](https://github.com/dubzzz/fast-check/blob/master/documentation/Arbitraries.md) from schemas defined using the validation library [Zod](https://github.com/colinhacks/zod). These enables easy and thorough property-based testing.
 
+## Compatibility
+
+zod-fast-check supports Zod 3 (from version 3.18) and fast-check 2 (from version 2.23.0), 3 and 4.
+
 ## Usage
 
 Here is a complete example using [Jest](https://jestjs.io/).
@@ -88,12 +92,12 @@ const arbitrary = zodFastCheck.inputOf(z.array(WithFoo));
 
 ### Data types
 
-✅ string (including email, datetime, UUID and URL)  
+✅ string (including email, date, datetime, UUID and URL)  
 ✅ number  
 ✅ nan  
 ✅ bigint (including minimum, maximum and multipleOf)  
 ✅ boolean  
-✅ date  
+✅ date (including minimum and maximum)  
 ✅ undefined  
 ✅ null  
 ✅ symbol
@@ -128,6 +132,6 @@ const arbitrary = zodFastCheck.inputOf(z.array(WithFoo));
 
 ### Refinements
 
-Refinements are supported, but they are produced by filtering the original arbitrary by the refinement function. This means that for refinements which have a very low probability of matching a random input, it will not be able to generate valid values. This is most common when using refinements to check that a string matches a particular format. If this occurs, it will throw a `ZodFastCheckGenerationError`.
+Refinements are supported, but they are produced by filtering the original arbitrary by the refinement function. This means that for refinements which have a very low probability of matching a random input, it will not be able to generate valid values. This is most common when using refinements to check that a string matches a particular format, or when combining a format like `email` with other checks, such as a short maximum length. If this occurs, it will throw a `ZodFastCheckGenerationError`.
 
 In cases like this, it is recommended to define an override for the problematic subschema.
