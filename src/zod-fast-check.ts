@@ -41,11 +41,6 @@ const MIN_SUCCESS_RATE = 0.01;
 const ZOD_EMAIL_REGEX =
   /^(?!\.)(?!.*\.\.)([A-Z0-9_'+\-\.]*)[A-Z0-9_+-]@([A-Z0-9][A-Z0-9\-]*\.)+[A-Z]{2,}$/i;
 
-// fast-check 4 generates objects with null prototypes by default. These have
-// no methods like "toString", which is surprising for the inputs to a schema.
-// Earlier versions either ignore this option or have it enabled by default.
-const NO_NULL_PROTOTYPE = { noNullPrototype: true };
-
 type UnknownZodSchema = ZodSchema<unknown, ZodTypeDef, unknown>;
 
 type SchemaToArbitrary = <Schema extends UnknownZodSchema>(
@@ -444,7 +439,7 @@ const arbitraryBuilders: ArbitraryBuilders = {
         recurse(propSchema, path + "." + property),
       ])
     );
-    return fc.record(propertyArbitraries, NO_NULL_PROTOTYPE);
+    return fc.record(propertyArbitraries);
   },
   ZodUnion(
     schema: ZodUnion<[UnknownZodSchema, ...UnknownZodSchema[]]>,
@@ -468,8 +463,7 @@ const arbitraryBuilders: ArbitraryBuilders = {
   ZodRecord(schema: ZodRecord, path: string, recurse: SchemaToArbitrary) {
     return fc.dictionary(
       recurse(schema._def.keyType, path),
-      recurse(schema._def.valueType, path + "[*]"),
-      NO_NULL_PROTOTYPE
+      recurse(schema._def.valueType, path + "[*]")
     );
   },
   ZodMap(schema: ZodMap, path: string, recurse: SchemaToArbitrary) {

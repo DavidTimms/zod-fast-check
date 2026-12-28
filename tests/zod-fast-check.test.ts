@@ -428,11 +428,13 @@ describe("Differences between versions of fast-check", () => {
     }
   );
 
-  test("objects and records do not have null prototypes", () => {
+  // fast-check 4 can generate objects with null prototypes as inputs. These are
+  // valid, but Zod always returns ordinary objects when parsing them.
+  test("outputs of objects and records do not have null prototypes", () => {
     const zfc = ZodFastCheck();
     const values = [
-      ...sample(zfc.inputOf(z.object({ a: z.boolean() }))),
-      ...sample(zfc.inputOf(z.record(z.boolean()))),
+      ...sample(zfc.outputOf(z.object({ a: z.boolean() }))),
+      ...sample(zfc.outputOf(z.record(z.boolean()))),
     ];
 
     expect(
