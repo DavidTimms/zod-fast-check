@@ -64,8 +64,9 @@ type AllFirstPartySchemaTypes = ZodFirstPartySchemaTypes | ZodSymbol;
 type ExtractFirstPartySchemaType<TypeName extends ZodFirstPartyTypeKind> =
   Extract<AllFirstPartySchemaTypes, { _def: { typeName: TypeName } }>;
 
+// ZodString is not included here because methods like "trim" and "toUpperCase"
+// can make the output of a string schema different from its input.
 const SCALAR_TYPES = new Set<`${ZodFirstPartyTypeKind}`>([
-  "ZodString",
   "ZodNumber",
   "ZodBigInt",
   "ZodBoolean",
@@ -246,7 +247,10 @@ const arbitraryBuilders: ArbitraryBuilders = {
           mappings.push((s) => s + check.value);
           break;
         case "trim":
-          // No special handling needed for inputs.
+          // The input does not need to be trimmed already, but checks after
+          // this one apply to the trimmed string, so we need to filter out
+          // inputs which are no longer valid once they have been trimmed.
+          hasUnsupportedCheck = true;
           break;
         case "cuid":
           return createCuidArb();
