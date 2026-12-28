@@ -4,7 +4,7 @@ A small library to automatically derive [fast-check](https://github.com/dubzzz/f
 
 ## Compatibility
 
-zod-fast-check supports Zod 3 (from version 3.18) and fast-check 2 (after version 2.23.0), 3 and 4.
+zod-fast-check supports Zod 3 (from version 3.18) and fast-check 2 (from version 2.23.0), 3 and 4.
 
 ## Usage
 
