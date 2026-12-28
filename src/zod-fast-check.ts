@@ -343,44 +343,36 @@ const arbitraryBuilders: ArbitraryBuilders = {
     }
   },
   ZodBigInt(schema: ZodBigInt) {
-    // older versions of zod don't have "checks" in the _def.
-    if (!schema._def.checks) {
-      return fc.bigInt();
-    }
+    let min: bigint | undefined;
+    let max: bigint | undefined;
+    let multipleOf = BigInt(1);
 
-    let min: bigint | undefined = undefined;
-    let max: bigint | undefined = undefined;
-    const multipleOf: bigint[] = [];
-
-    for (const check of schema._def.checks) {
-      let value = check.value;
+    // Versions of Zod before 3.21 do not have any checks for bigints.
+    for (const check of schema._def.checks ?? []) {
       switch (check.kind) {
-        case "min":
-          value = check.inclusive ? value : value + BigInt(1);
-          min = min === undefined || value < min ? value : min;
+        case "min": {
+          const value = check.inclusive ? check.value : check.value + BigInt(1);
+          if (min === undefined || value > min) min = value;
           break;
-        case "max":
-          value = check.inclusive ? value : value - BigInt(1);
-          max = max === undefined || value > max ? value : max;
+        }
+        case "max": {
+          const value = check.inclusive ? check.value : check.value - BigInt(1);
+          if (max === undefined || value < max) max = value;
           break;
+        }
         case "multipleOf":
-          multipleOf.push(value);
+          multipleOf = leastCommonMultiple(multipleOf, check.value);
           break;
       }
     }
 
-    const arb = fc.bigInt({ min, max });
+    // Generate a factor and scale it up, rather than filtering, because
+    // random bigints are very unlikely to be multiples of a large number.
+    const constraints: { min?: bigint; max?: bigint } = {};
+    if (min !== undefined) constraints.min = divideCeil(min, multipleOf);
+    if (max !== undefined) constraints.max = -divideCeil(-max, multipleOf);
 
-    if (!multipleOf.length) {
-      return arb;
-    }
-
-    // chaining multipleOf combines them all into an AND so we just need to find the first where it doesn't match the check.
-    return arb.filter(
-      (val) =>
-        multipleOf.find((multiple) => val % multiple !== BigInt(0)) ===
-        undefined
-    );
+    return fc.bigInt(constraints).map((factor) => factor * multipleOf);
   },
   ZodBoolean() {
     return fc.boolean();
@@ -613,9 +605,8 @@ const arbitraryBuilders: ArbitraryBuilders = {
     path: string,
     recurse: SchemaToArbitrary
   ) {
-    return recurse(schema._def.innerType, path).map((value) =>
-      Object.freeze(value)
-    );
+    // Inputs do not need to be frozen. Zod freezes the output when parsing.
+    return recurse(schema._def.innerType, path);
   },
 };
 
@@ -746,6 +737,23 @@ function throwIfSuccessRateBelow<Value, Refined extends Value>(
 
     return isSuccess;
   };
+}
+
+function leastCommonMultiple(a: bigint, b: bigint): bigint {
+  let [x, y] = [a, b];
+  while (y !== BigInt(0)) [x, y] = [y, x % y];
+  const product = (a / x) * b;
+  return product < BigInt(0) ? -product : product;
+}
+
+/**
+ * Divides two bigints, rounding towards positive infinity.
+ * The divisor must be positive.
+ */
+function divideCeil(dividend: bigint, divisor: bigint): bigint {
+  // Bigint division truncates towards zero.
+  const quotient = dividend / divisor;
+  return dividend % divisor > BigInt(0) ? quotient + BigInt(1) : quotient;
 }
 
 function objectFromEntries<Value>(
