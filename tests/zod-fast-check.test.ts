@@ -139,6 +139,13 @@ describe("Generate arbitraries for Zod schema input types", () => {
     "string with fixed length": () => z.string().length(256),
     "string with prefix": () => z.string().startsWith("prefix"),
     "string with suffix": () => z.string().endsWith("suffix"),
+    "trimmed string": () => z.string().trim(),
+    "trimmed string with minimum length": () => z.string().trim().min(5),
+    "trimmed string with fixed length": () => z.string().trim().length(5),
+    "string with minimum length before trimming": () =>
+      z.string().min(5).trim(),
+    "string with prefix before trimming": () =>
+      z.string().startsWith(" a").trim(),
     cuid: () => z.string().cuid(),
     cuid2: () => z.string().cuid2(),
     uuid: () => z.string().uuid(),
@@ -282,11 +289,47 @@ describe("Generate arbitraries for Zod schema output types", () => {
     const arbitrary = ZodFastCheck().outputOf(schema);
 
     return fc.assert(
-      fc.property(arbitrary, (value) => 
+      fc.property(arbitrary, (value) =>
         expect(value).not.toMatch(/(^\s)|(\s$)/)
       )
     );
   });
+
+  test("trimmed string inputs can have leading or trailing whitespace", () => {
+    const arbitrary = ZodFastCheck().inputOf(z.string().trim());
+
+    const inputs = fc.sample(arbitrary, { numRuns: 5000, seed: 1 });
+
+    expect(inputs.some((value) => value !== value.trim())).toBe(true);
+  });
+
+  testIfSchemaSupported(
+    "uppercase string",
+    () => z.string().toUpperCase(),
+    (schema) => {
+      const arbitrary = ZodFastCheck().outputOf(schema);
+
+      return fc.assert(
+        fc.property(arbitrary, (value) => {
+          expect(value).toBe(value.toUpperCase());
+        })
+      );
+    }
+  );
+
+  testIfSchemaSupported(
+    "lowercase string",
+    () => z.string().toLowerCase(),
+    (schema) => {
+      const arbitrary = ZodFastCheck().outputOf(schema);
+
+      return fc.assert(
+        fc.property(arbitrary, (value) => {
+          expect(value).toBe(value.toLowerCase());
+        })
+      );
+    }
+  );
 
   test("a branded type schema uses an arbitrary for the underlying schema", () => {
     const schema = z.string().brand<"brand">();
