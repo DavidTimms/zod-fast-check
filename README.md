@@ -97,7 +97,7 @@ const arbitrary = zodFastCheck.inputOf(z.array(WithFoo));
 
 ### Data types
 
-✅ string (including regexes and formats like email, datetime, UUID and URL)  
+✅ string (including regexes and formats like email, datetime, IP address, UUID and URL)  
 ✅ number  
 ✅ nan  
 ✅ bigint (including minimum, maximum and multipleOf)  

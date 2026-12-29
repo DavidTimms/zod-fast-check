@@ -85,6 +85,14 @@ export function createEmailArb(): Arbitrary<string> {
   return fc.emailAddress().filter((email) => ZOD_EMAIL_REGEX.test(email));
 }
 
+export function createEmojiArb(): Arbitrary<string> {
+  return fc
+    .array(fc.constantFrom("😀", "🎉", "❤️", "👍🏽", "👩‍👩‍👧", "🇬🇧", "☀️"), {
+      minLength: 1,
+    })
+    .map((emojis) => emojis.join(""));
+}
+
 /**
  * Creates the length constraints for a collection or string, choosing a
  * sensible maximum if there isn't one.

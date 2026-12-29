@@ -38,6 +38,7 @@ import {
   createBigIntArb,
   createDateArb,
   createEmailArb,
+  createEmojiArb,
   createRegexArb,
   filterArbitrary,
   getValidEnumValues,
@@ -182,6 +183,15 @@ const arbitraryBuilders: ArbitraryBuilders = {
           break;
         case "url":
           formatArbitrary = fc.webUrl();
+          break;
+        case "emoji":
+          formatArbitrary = createEmojiArb();
+          break;
+        case "ip":
+          formatArbitrary = createIpArb(check.version);
+          break;
+        case "ulid":
+          formatArbitrary = fc.stringMatching(/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/);
           break;
         case "datetime":
           formatArbitrary = createDatetimeStringArb(schema, check);
@@ -553,6 +563,12 @@ const arbitraryBuilders: ArbitraryBuilders = {
 };
 
 // based on the rough spec provided here: https://github.com/paralleldrive/cuid
+function createIpArb(version?: "v4" | "v6"): Arbitrary<string> {
+  if (version === "v4") return fc.ipV4();
+  if (version === "v6") return fc.ipV6();
+  return fc.oneof(fc.ipV4(), fc.ipV6());
+}
+
 function createCuidArb(): Arbitrary<string> {
   return fc
     .tuple(

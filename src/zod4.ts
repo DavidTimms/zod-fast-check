@@ -5,6 +5,7 @@ import {
   createBigIntArb,
   createDateArb,
   createEmailArb,
+  createEmojiArb,
   createRegexArb,
   filterArbitrary,
   getValidEnumValues,
@@ -353,7 +354,15 @@ const arbitraryBuilders: ArbitraryBuilders = {
       );
     }
 
-    return fc.dictionary(recurse(keyType, path).map(String), valueArbitrary);
+    // Zod does not accept numeric keys in exponential notation, like "1e+21".
+    // Most random numbers use it, so without this most records would be empty.
+    const keyArbitrary = filterArbitrary(
+      recurse(keyType, path),
+      (key) => typeof key !== "number" || !String(key).includes("e"),
+      path
+    );
+
+    return fc.dictionary(keyArbitrary.map(String), valueArbitrary);
   },
   map(schema, path, recurse) {
     const { keyType, valueType } = schema._zod.def;
@@ -466,14 +475,6 @@ function combineFactors(factors: number[]): number {
     while (y !== 0) [x, y] = [y, x % y];
     return (a / x) * b;
   });
-}
-
-function createEmojiArb(): Arbitrary<string> {
-  return fc
-    .array(fc.constantFrom("😀", "🎉", "❤️", "👍🏽", "👩‍👩‍👧", "🇬🇧", "☀️"), {
-      minLength: 1,
-    })
-    .map((emojis) => emojis.join(""));
 }
 
 function createDurationArb(): Arbitrary<string> {

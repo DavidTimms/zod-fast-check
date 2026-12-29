@@ -368,13 +368,14 @@ describe("Zod 4: a range of inputs is generated", () => {
     assert.ok(values.every((value) => "a" in value && "b" in value));
   });
 
-  test("records with numeric keys are not always empty", async (t) => {
-    const schema = z.record(z.int(), z.int());
+  test("records with numeric keys are not usually empty", async (t) => {
+    const schema = z.record(z.number(), z.int());
     // Earlier versions of Zod 4 reject every key.
     if (!schema.safeParse({ 1: 1 }).success) return t.skip();
     const values = await sample(schema);
 
-    assert.ok(values.some((value) => Object.keys(value).length > 0));
+    const nonEmpty = values.filter((value) => Object.keys(value).length > 0);
+    assert.ok(nonEmpty.length > values.length / 2);
   });
 
   test("numbers do not include infinity, which Zod 4 rejects", async () => {
