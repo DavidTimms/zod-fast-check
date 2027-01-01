@@ -85,6 +85,8 @@ const schemas: Record<string, () => z.ZodType> = {
   "string with prefix": () => z.string().startsWith("prefix"),
   "string with suffix": () => z.string().endsWith("suffix"),
   "string with content": () => z.string().includes("content"),
+  "string with multiple substrings": () =>
+    z.string().includes("x").includes("xyz"),
   "string with everything": () =>
     z.string().startsWith("pre").includes("mid").endsWith("post").max(12),
   "trimmed string": () => z.string().trim().min(5),
@@ -383,6 +385,15 @@ describe("Zod 4: a range of inputs is generated", () => {
 
     assert.ok(values.every(Number.isFinite));
     assert.ok(values.some((value) => !Number.isInteger(value)));
+  });
+
+  test("substrings can be anywhere in a string", async () => {
+    const values = await sample(z.string().includes("foo").includes("bar"));
+
+    assert.ok(values.some((value) => /^foo.+bar$/.test(value)));
+    assert.ok(values.some((value) => /^bar.+foo$/.test(value)));
+    assert.ok(values.some((value) => /^foobar.+$/.test(value)));
+    assert.ok(values.some((value) => /^.+barfoo$/.test(value)));
   });
 
   test("trimmed strings can have surrounding whitespace", async () => {

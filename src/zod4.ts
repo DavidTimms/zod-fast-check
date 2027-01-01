@@ -154,7 +154,7 @@ const arbitraryBuilders: ArbitraryBuilders = {
     let maxLength = Infinity;
     let prefix = "";
     let suffix = "";
-    let content = "";
+    const substrings: string[] = [];
     let format: string | null = null;
     let regex: RegExp | null = null;
 
@@ -175,7 +175,7 @@ const arbitraryBuilders: ArbitraryBuilders = {
           } else if ("suffix" in check) {
             suffix = longest(suffix, check.suffix);
           } else if ("includes" in check) {
-            content += check.includes;
+            substrings.push(check.includes);
           } else if (check.format in STRING_FORMATS) {
             format ??= check.format;
           } else {
@@ -189,15 +189,25 @@ const arbitraryBuilders: ArbitraryBuilders = {
     const fromRegex = regex && createRegexArb(regex, minLength, maxLength);
     if (fromRegex) return fromRegex;
 
-    const extraLength = prefix.length + content.length + suffix.length;
-    return fc
-      .string(
-        lengthConstraints(
-          Math.max(minLength - extraLength, 0),
-          Math.max(maxLength - extraLength, 0)
-        )
+    const extraLength = [prefix, ...substrings, suffix].join("").length;
+    const randomString = fc.string(
+      lengthConstraints(
+        Math.max(minLength - extraLength, 0),
+        Math.max(maxLength - extraLength, 0)
       )
-      .map((s) => prefix + s + content + suffix);
+    );
+    // The random string, represented by null, can be before, after or between
+    // the substrings.
+    const order = fc.shuffledSubarray([null, ...substrings], {
+      minLength: substrings.length + 1,
+    });
+
+    return fc
+      .tuple(randomString, order)
+      .map(
+        ([random, parts]) =>
+          prefix + parts.map((part) => part ?? random).join("") + suffix
+      );
   },
   number(schema) {
     let min = -Number.MAX_VALUE;
