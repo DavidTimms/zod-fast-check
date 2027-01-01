@@ -97,12 +97,16 @@ export function createZod4InputArbitrary(
   return arbitrary;
 }
 
+/**
+ * Some schemas, like z.email() and z.int(), are also checks themselves.
+ */
+function isCheck(schema: Zod4Schema): schema is Zod4Schema & Check {
+  return schema._zod.traits.has("$ZodCheck");
+}
+
 function getChecks(schema: Zod4Schema): CheckDef[] {
   const checks = (schema._zod.def.checks ?? []) as Check[];
-  // Some schemas, like z.email() and z.int(), are also checks themselves.
-  const ownCheck = schema._zod.traits.has("$ZodCheck")
-    ? [schema as unknown as Check]
-    : [];
+  const ownCheck = isCheck(schema) ? [schema] : [];
   return [...ownCheck, ...checks].map((check) => check._zod.def);
 }
 
