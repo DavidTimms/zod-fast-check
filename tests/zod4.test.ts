@@ -264,6 +264,10 @@ const schemas: Record<string, () => z.ZodType> = {
 
   // Zod Mini
   "mini string": () => zm.string().check(zm.minLength(5), zm.trim()) as any,
+  "mini bigint with number limits": () =>
+    zm.bigint().check(zm.gt(1.5), zm.lt(4.5)) as any,
+  "mini bigint with infinite limit": () =>
+    zm.bigint().check(zm.gt(5), zm.lt(Infinity)) as any,
   "mini object": () =>
     zm
       .object({ a: zm.optional(zm.int()), b: zm.email() })

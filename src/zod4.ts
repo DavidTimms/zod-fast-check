@@ -258,20 +258,22 @@ const arbitraryBuilders: ArbitraryBuilders = {
     let max: bigint | undefined;
     const factors: bigint[] = [];
 
-    const restrictMin = (value: bigint) => {
+    const restrictMin = (value: bigint | null) => {
+      if (value === null) return;
       if (min === undefined || value > min) min = value;
     };
-    const restrictMax = (value: bigint) => {
+    const restrictMax = (value: bigint | null) => {
+      if (value === null) return;
       if (max === undefined || value < max) max = value;
     };
 
     for (const check of getChecks(schema)) {
       switch (check.check) {
         case "greater_than":
-          restrictMin(BigInt(check.value as bigint));
+          restrictMin(toBigInt(check.value, Math.ceil));
           break;
         case "less_than":
-          restrictMax(BigInt(check.value as bigint));
+          restrictMax(toBigInt(check.value, Math.floor));
           break;
         case "multiple_of":
           factors.push(BigInt(check.value));
@@ -447,6 +449,19 @@ const arbitraryBuilders: ArbitraryBuilders = {
     );
   },
 };
+
+/**
+ * Converts a limit for a bigint schema, which can be any type of number when
+ * using Zod Mini. Returns null for infinite limits.
+ */
+function toBigInt(
+  value: number | bigint | Date,
+  round: (value: number) => number
+): bigint | null {
+  if (typeof value === "bigint") return value;
+  const rounded = round(Number(value));
+  return Number.isFinite(rounded) ? BigInt(rounded) : null;
+}
 
 function longest(a: string, b: string): string {
   return b.length > a.length ? b : a;
