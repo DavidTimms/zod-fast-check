@@ -355,18 +355,16 @@ const arbitraryBuilders: ArbitraryBuilders = {
       .map(([items, rest]) => [...items, ...rest]);
   },
   record(schema, path, recurse) {
-    const { keyType, valueType } = schema._zod.def;
+    const { keyType, valueType, partial } = schema._zod.def;
     const valueArbitrary = recurse(valueType, path + "[*]");
 
     // If there is a known set of keys, Zod requires all of them to be present.
     // This is not the case for z.partialRecord().
-    const keys = keyType._zod.values;
-    if (keys && !(schema._zod.def as { partial?: boolean }).partial) {
+    if (keyType._zod.values && !partial) {
+      const keys = [...keyType._zod.values].map(String);
       return fc.record(
-        objectFromEntries(
-          [...keys].map((key) => [key as string, valueArbitrary])
-        ),
-        { requiredKeys: canBeMissing(valueType) ? [] : [...keys].map(String) }
+        objectFromEntries(keys.map((key) => [key, valueArbitrary])),
+        { requiredKeys: canBeMissing(valueType) ? [] : keys }
       );
     }
 
