@@ -44,6 +44,7 @@ import {
   getValidEnumValues,
   lengthConstraints,
   objectFromEntries,
+  stringMatching,
 } from "./shared";
 
 /**
@@ -191,7 +192,7 @@ const arbitraryBuilders: ArbitraryBuilders = {
           formatArbitrary = createIpArb(check.version);
           break;
         case "ulid":
-          formatArbitrary = fc.stringMatching(/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/);
+          formatArbitrary = stringMatching(/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/);
           break;
         case "datetime":
           formatArbitrary = createDatetimeStringArb(schema, check);

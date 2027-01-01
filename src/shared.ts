@@ -107,6 +107,22 @@ export function lengthConstraints(
   };
 }
 
+const stringMatchingCache = new Map<string, Arbitrary<string>>();
+
+/**
+ * The same as fc.stringMatching, but reuses the arbitraries, because they can
+ * take tens of milliseconds to create.
+ */
+export function stringMatching(regex: RegExp): Arbitrary<string> {
+  const key = String(regex);
+  let arbitrary = stringMatchingCache.get(key);
+  if (!arbitrary) {
+    arbitrary = fc.stringMatching(regex);
+    stringMatchingCache.set(key, arbitrary);
+  }
+  return arbitrary;
+}
+
 // Matches regexes which only repeat a single character class, like /^[a-z]+$/.
 const REPEATED_CLASS_REGEX = /^\^(\[(?:\\.|[^\]\\])+\]|\\[dDsSwW]|\.)([*+])\$$/;
 
@@ -140,7 +156,7 @@ export function createRegexArb(
     // fast-check does not support these flags, but strings which match without
     // them will also match with them.
     const flags = regex.flags.replace(/[giy]/g, "");
-    return fc.stringMatching(new RegExp(source, flags));
+    return stringMatching(new RegExp(source, flags));
   } catch {
     return null;
   }

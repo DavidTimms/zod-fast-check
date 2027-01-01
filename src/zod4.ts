@@ -11,6 +11,7 @@ import {
   getValidEnumValues,
   lengthConstraints,
   objectFromEntries,
+  stringMatching,
 } from "./shared";
 
 export type Zod4Schema = z4.$ZodType;
@@ -551,7 +552,7 @@ function createJwtArb(): Arbitrary<string> {
     .tuple(
       fc.constantFrom("HS256", "HS384", "HS512", "RS256", "ES256", "PS256"),
       fc.record({ sub: fc.uuid(), iat: fc.nat() }),
-      fc.stringMatching(/^[A-Za-z0-9_-]{43}$/)
+      stringMatching(/^[A-Za-z0-9_-]{43}$/)
     )
     .map(([alg, payload, signature]) =>
       [
