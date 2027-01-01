@@ -1,0 +1,26 @@
+name: Benchmark
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout the code
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: ".nvmrc"
+      - name: Install dependencies
+        run: npm ci
+      - name: Compare performance with the latest release
+        # Specifying the shell enables "pipefail", so that errors aren't hidden.
+        shell: bash
+        run: npm run --silent benchmark | tee -a "$GITHUB_STEP_SUMMARY"
