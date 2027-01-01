@@ -345,14 +345,31 @@ const arbitraryBuilders: ArbitraryBuilders = {
     const itemArbitraries = items.map((item, index) =>
       recurse(item, `${path}[${index}]`)
     );
-    if (!rest) return fc.tuple(...itemArbitraries);
+    // Optional items can only be missing if all the items after them are too.
+    const requiredLength = items.reduce(
+      (length, item, index) => (canBeMissing(item) ? length : index + 1),
+      0
+    );
 
-    return fc
+    const arbitrary = fc
       .tuple(
         fc.tuple(...itemArbitraries),
-        fc.array(recurse(rest, path + "[*]"))
+        fc.integer({ min: requiredLength, max: items.length }),
+        rest ? fc.array(recurse(rest, path + "[*]")) : fc.constant([])
       )
-      .map(([items, rest]) => [...items, ...rest]);
+      .map(([items, length, rest]) =>
+        length < items.length ? items.slice(0, length) : [...items, ...rest]
+      );
+
+    // If every item is optional, early versions of Zod 4 don't allow any of
+    // them to be missing.
+    return requiredLength === 0
+      ? filterArbitrary(
+          arbitrary,
+          (value) => z4.safeParse(schema, value).success,
+          path
+        )
+      : arbitrary;
   },
   record(schema, path, recurse) {
     const { keyType, valueType, partial } = schema._zod.def;
@@ -407,7 +424,8 @@ const arbitraryBuilders: ArbitraryBuilders = {
   },
   optional(schema, path, recurse) {
     const inner = recurse(schema._zod.def.innerType, path);
-    // These properties can be missing, but can't be explicitly undefined.
+    // These can be missing, but can't be explicitly undefined. The builders for
+    // objects and tuples handle leaving out the value.
     if (schema._zod.traits.has("$ZodExactOptional")) return inner;
     return fc.option(inner, { nil: undefined, freq: 2 });
   },

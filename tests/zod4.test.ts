@@ -174,6 +174,8 @@ const schemas: Record<string, () => z.ZodType> = {
   tuple: () => z.tuple([z.string(), z.boolean(), z.date()]),
   "tuple with rest": () => z.tuple([z.string()], z.number()),
   "tuple with optional item": () => z.tuple([z.string(), z.optional(z.int())]),
+  "tuple with only optional items": () =>
+    z.tuple([z.int().optional(), z.string().default("a")]),
   set: () => z.set(z.number()),
   "set with range": () => z.set(z.number()).min(2).max(3),
   map: () => z.map(z.string(), z.number()),
@@ -366,6 +368,41 @@ describe("Zod 4: a range of inputs is generated", () => {
     assert.ok(values.some((value) => !("a" in value)));
     assert.ok(values.some((value) => "a" in value && value.a === undefined));
     assert.ok(values.some((value) => value.a !== undefined));
+  });
+
+  testIfSchemaSupported(
+    "exact optional properties can be missing or defined",
+    () => z.object({ a: z.exactOptional(z.int()) }),
+    async (schema) => {
+      const values = await sample(schema);
+
+      assert.ok(values.some((value) => !("a" in value)));
+      assert.ok(values.some((value) => value.a !== undefined));
+    }
+  );
+
+  test("only optional items at the end of a tuple can be missing", async () => {
+    const values = await sample(
+      z.tuple([
+        z.int().optional(),
+        z.int(),
+        z.int().optional(),
+        z.int().default(1),
+      ])
+    );
+
+    const lengths = new Set(values.map((value) => value.length));
+    assert.deepEqual([...lengths].sort(), [2, 3, 4]);
+  });
+
+  test("tuples only have rest items after all the others", async () => {
+    const values = await sample(
+      z.tuple([z.int(), z.int().optional()], z.string())
+    );
+
+    assert.ok(values.some((value) => value.length === 1));
+    assert.ok(values.some((value) => value.length > 2));
+    assert.ok(values.every((value) => typeof value[1] !== "string"));
   });
 
   test("records with enum keys always have every key", async () => {
