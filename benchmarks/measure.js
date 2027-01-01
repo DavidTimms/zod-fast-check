@@ -39,7 +39,7 @@ function measure() {
 
   return {
     firstConstruct,
-    construct: benchmark(construct, 10),
+    construct: benchmark(construct, 30),
     generate: benchmark(sample, 40),
     size: median(sizes),
   };
