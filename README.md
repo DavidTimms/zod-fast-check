@@ -11,6 +11,8 @@ zod-fast-check supports:
 
 Schemas from Zod 3 and Zod 4 can be used with the same `ZodFastCheck` instance, which is useful if you are migrating between them.
 
+Support for Zod 3 is planned to be removed in version 1.0.0.
+
 ## Usage
 
 Here is a complete example using [Jest](https://jestjs.io/).
