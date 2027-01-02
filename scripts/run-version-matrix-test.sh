@@ -2,7 +2,7 @@
 
 # Runs the tests against specific versions of Zod and fast-check, for example:
 #
-#   ./scripts/run-version-matrix-test.sh zod@3.18.0 fast-check@3.0.0
+#   ./scripts/run-version-matrix-test.sh zod@4.0.0 fast-check@3.10.0
 #
 # The library and tests are compiled with the locked versions of the
 # dependencies, then run with the given versions. Afterwards, run "npm ci" to
