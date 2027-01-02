@@ -102,11 +102,11 @@ function isValidInput(schema: Zod4Schema, value: unknown): boolean {
   try {
     return z4.safeParse(schema, value).success;
   } catch (error) {
-    // Functions passed to z.preprocess() often throw if the input is not the
-    // type they expect, such as when using JSON.parse().
-    if (isPreprocess(schema) && !(error instanceof z4.$ZodAsyncError)) {
-      return false;
-    }
+    // Functions passed to z.preprocess() and z.transform() often throw if the
+    // input is not the type they expect, such as when using JSON.parse().
+    const canThrow =
+      isPreprocess(schema) || schema._zod.def.type === "transform";
+    if (canThrow && !(error instanceof z4.$ZodAsyncError)) return false;
     throw error;
   }
 }
@@ -474,6 +474,8 @@ const arbitraryBuilders: ArbitraryBuilders = {
     // often accepted, but not if the function expects a different type.
     return fc.oneof(recurse(output, path), fc.anything());
   },
+  // This is only for transforms with no input schema, created by z.transform().
+  // The transform method of other schemas creates a pipe.
   transform: () => fc.anything(),
   custom: () => fc.anything(),
   promise(schema, path, recurse) {

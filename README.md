@@ -150,7 +150,7 @@ In cases like this, it is recommended to define an override for the problematic 
 
 ### Preprocessing
 
-The input of `z.preprocess()` can be anything, so zod-fast-check can't tell what type of value your function expects. If it needs a particular type, such as a JSON string, define an override for the schema.
+The input of `z.preprocess()` and `z.transform()` can be anything, so zod-fast-check can't tell what type of value your function expects. If it needs a particular type, such as a JSON string, define an override for the schema.
 
 ### Regexes
 

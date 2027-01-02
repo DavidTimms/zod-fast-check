@@ -240,6 +240,9 @@ const schemas: Record<string, () => z.ZodType> = {
 
   // Transforms
   transform: () => z.number().transform(String),
+  "standalone transform": () => z.transform((x) => typeof x),
+  "standalone transform which throws for most types": () =>
+    z.transform((x: number) => x.toFixed(2)),
   "nested transform": () => z.array(z.boolean().transform(Number)),
   pipe: () =>
     z
