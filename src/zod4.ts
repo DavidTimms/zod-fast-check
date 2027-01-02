@@ -90,12 +90,33 @@ export function createZod4InputArbitrary(
   ) {
     return filterArbitrary(
       arbitrary,
-      (value) => z4.safeParse(schema, value).success,
+      (value) => isValidInput(schema, value),
       path
     );
   }
 
   return arbitrary;
+}
+
+function isValidInput(schema: Zod4Schema, value: unknown): boolean {
+  try {
+    return z4.safeParse(schema, value).success;
+  } catch (error) {
+    // Functions passed to z.preprocess() often throw if the input is not the
+    // type they expect, such as when using JSON.parse().
+    if (isPreprocess(schema) && !(error instanceof z4.$ZodAsyncError)) {
+      return false;
+    }
+    throw error;
+  }
+}
+
+/**
+ * Whether the schema was created by z.preprocess(), or is equivalent to it.
+ */
+function isPreprocess(schema: Zod4Schema): boolean {
+  const def = schema._zod.def as Partial<z4.$ZodPipeDef>;
+  return def.type === "pipe" && def.in?._zod.def.type === "transform";
 }
 
 /**
@@ -448,10 +469,10 @@ const arbitraryBuilders: ArbitraryBuilders = {
   lazy: (schema, path, recurse) => recurse(schema._zod.innerType, path),
   pipe(schema, path, recurse) {
     const { in: input, out: output } = schema._zod.def;
-    // For z.preprocess(), the input can be anything, but values which are
-    // already valid outputs are the most likely to be accepted.
-    const isPreprocess = input._zod.def.type === "transform";
-    return recurse(isPreprocess ? output : input, path);
+    if (!isPreprocess(schema)) return recurse(input, path);
+    // The input can be anything. Values which are already valid outputs are
+    // often accepted, but not if the function expects a different type.
+    return fc.oneof(recurse(output, path), fc.anything());
   },
   transform: () => fc.anything(),
   custom: () => fc.anything(),

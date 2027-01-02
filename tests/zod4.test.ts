@@ -251,6 +251,10 @@ const schemas: Record<string, () => z.ZodType> = {
       decode: (s) => new Date(s),
       encode: (d) => d.toISOString(),
     }),
+  "preprocess which throws for most types": () =>
+    z.preprocess((x: number) => x.toFixed(2), z.string()),
+  "preprocess which rejects valid outputs": () =>
+    z.preprocess((x) => (typeof x === "number" ? String(x) : null), z.string()),
   preprocess: () => z.preprocess((x) => x ?? "", z.string()),
   overwrite: () => z.number().overwrite((x) => Math.abs(x)),
   "coerced string": () => z.coerce.string(),
@@ -521,6 +525,15 @@ describe("Zod 4: errors", () => {
       ".a",
     ],
     "impossible pipeline": [z.string().pipe(z.boolean() as any), "."],
+    "preprocess which always throws": [
+      z.object({
+        a: z.preprocess(
+          (x) => JSON.parse(x as string),
+          z.object({ b: z.int() })
+        ),
+      }),
+      ".a",
+    ],
     "regex with lookahead": [z.string().regex(/^(?=.*q)[a-z]{30}$/), "."],
   };
 

@@ -148,6 +148,10 @@ Refinements are supported, but they are produced by filtering the original arbit
 
 In cases like this, it is recommended to define an override for the problematic subschema.
 
+### Preprocessing
+
+The input of `z.preprocess()` can be anything, so zod-fast-check can't tell what type of value your function expects. If it needs a particular type, such as a JSON string, define an override for the schema.
+
 ### Regexes
 
 Strings which match a regex are generated directly, using fast-check's [`stringMatching`](https://fast-check.dev/docs/core-blocks/arbitraries/combiners/string/#stringmatching). It does not support some features, such as lookaheads, so an override is needed for regexes which use them. An override is also needed for `z.stringbool()` and `z.iban()`.
